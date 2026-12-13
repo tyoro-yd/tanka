@@ -33,9 +33,19 @@ h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 .unit{display:flex;gap:6px;margin:14px 0 4px}
 .unit button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;cursor:pointer}
 .unit button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+#tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin-top:12px}
+#tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);cursor:pointer;white-space:nowrap}
+#tabs button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+#tabs #newl{color:var(--slate);border-style:dashed}
+.lname{display:flex;gap:8px;margin:8px 0 12px}
+.lname input{flex:1;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-weight:700}
+#ldel{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer;white-space:nowrap}
+#ldel.armed{background:var(--red);border-color:var(--red);color:#fff}
 </style>
 <header>
 <h1>どれが安い？</h1>
+<div id="tabs"></div>
+<div class="lname"><input id="lname" aria-label="リスト名" placeholder="リスト名（例：洗剤）"><button id="ldel" type="button">削除</button></div>
 <p id="best"></p>
 <div class="unit" id="unit"></div>
 </header>
@@ -79,10 +89,19 @@ h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 <script>
 {
 const UNITS=[{k:'ml',per:100,l:'ml'},{k:'g',per:100,l:'g'},{k:'個',per:1,l:'個'},{k:'wash',per:0,l:'洗剤'}];
-const KEY='unitprice.v1';
-let st={unit:'ml',items:[{c:'',p:'',n:1},{c:'',p:'',n:1}]};
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))st=s}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const KEY='unitprice.v2',OLD='unitprice.v1';
+const blank=()=>[{c:'',p:'',n:1},{c:'',p:'',n:1}];
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let db=null;
+try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!db||!Array.isArray(db.lists)||!db.lists.length){
+  let old=null;try{old=JSON.parse(localStorage.getItem(OLD))}catch(e){}
+  const l={id:nid(),name:'リスト1',unit:old&&old.unit||'ml',items:old&&Array.isArray(old.items)&&old.items.length?old.items:blank()};
+  db={cur:l.id,lists:[l]};
+}
+let st=db.lists.find(l=>l.id===db.cur)||db.lists[0];
+const save=()=>{db.cur=st.id;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+const addList=(name,unit,items)=>{const l={id:nid(),name,unit,items};db.lists.push(l);st=l;save();return l};
 const $=id=>document.getElementById(id);
 const U=()=>UNITS.find(u=>u.k===st.unit)||UNITS[0];
 const W=()=>st.unit==='wash';
@@ -91,6 +110,12 @@ const up=it=>{const c=+it.c,p=+it.p,n=+it.n||1;if(!(c>0&&p>0))return null;if(W()
 const fmt=v=>v==null?'—':v.toLocaleString('ja-JP',{minimumFractionDigits:2,maximumFractionDigits:2})+'円';
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
+function drawTabs(){
+  $('tabs').innerHTML=db.lists.map(l=>`<button type="button" data-l="${esc(l.id)}" aria-pressed="${l===st}">${esc(l.name||'無題')}</button>`).join('')+'<button type="button" id="newl">＋ 新しいリスト</button>';
+  $('lname').value=st.name||'';
+  const a=$('tabs').querySelector('[aria-pressed=true]');if(a)a.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+const drawAll=()=>{drawTabs();drawUnit();drawList()};
 function drawUnit(){
   $('unit').innerHTML=UNITS.map(u=>`<button type="button" data-u="${u.k}" aria-pressed="${u.k===st.unit}">${u.l}</button>`).join('');
 }
@@ -142,6 +167,7 @@ $('clr').addEventListener('click',()=>{st.items=[{c:'',p:'',n:1},{c:'',p:'',n:1}
 const toast=m=>{$('toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3000)};
 const enc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let s='';b.forEach(x=>s+=String.fromCharCode(x));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const dec=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s);return JSON.parse(new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0))))};
+const sharedName=()=>{const d=new Date();return `共有 ${d.getMonth()+1}/${d.getDate()}`};
 const UC={ml:'m',g:'g','個':'k',wash:'w'};
 const num=v=>String(v??'').replace(/[^0-9.]/g,'');
 const pack=()=>UC[st.unit]+st.items.filter(it=>num(it.c)||num(it.p)).map(it=>{
@@ -153,7 +179,7 @@ function loadShared(){
   if(s){
     const unit=Object.keys(UC).find(k=>UC[k]===s[1]);
     const items=s[2].split('_').filter(Boolean).slice(0,50).map(t=>{const[c,p,n,w]=t.split('-');return{c:c||'',p:p||'',n:n||1,w:w||''}});
-    if(items.length){st={unit,items};save();toast('共有されたリストを読み込みました')}
+    if(items.length){addList(sharedName(),unit,items);toast('共有されたリストを追加しました')}
     try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
     return;
   }
@@ -161,9 +187,9 @@ function loadShared(){
   try{
     const o=dec(m[1]);
     if(!o||!Array.isArray(o.i)||!UNITS.some(u=>u.k===o.u))throw 0;
-    st={unit:o.u,items:o.i.slice(0,50).map(a=>({c:String(a[0]??''),p:String(a[1]??''),n:String(a[2]??1),w:String(a[3]??'')}))};
-    if(!st.items.length)st.items.push({c:'',p:'',n:1});
-    save();toast('共有されたリストを読み込みました');
+    const items=o.i.slice(0,50).map(a=>({c:String(a[0]??''),p:String(a[1]??''),n:String(a[2]??1),w:String(a[3]??'')}));
+    if(!items.length)items.push({c:'',p:'',n:1});
+    addList(sharedName(),o.u,items);toast('共有されたリストを追加しました');
   }catch(e){toast('共有リンクを読み込めませんでした')}
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
 }
@@ -177,7 +203,24 @@ $('share').addEventListener('click',async()=>{
   }catch(e){if(e&&e.name!=='AbortError')toast('共有できませんでした')}
 });
 
-loadShared();drawUnit();drawList();
+$('tabs').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='newl'){let k=db.lists.length+1;while(db.lists.some(l=>l.name==='リスト'+k))k++;addList('リスト'+k,st.unit,blank());drawAll();$('lname').select();return}
+  const l=db.lists.find(x=>x.id===b.dataset.l);if(!l||l===st)return;
+  st=l;save();drawAll();
+});
+$('lname').addEventListener('input',e=>{st.name=e.target.value;save();const a=$('tabs').querySelector('[aria-pressed=true]');if(a)a.textContent=st.name||'無題'});
+let armed=0;
+$('ldel').addEventListener('click',()=>{
+  const b=$('ldel');
+  if(!armed){armed=setTimeout(()=>{armed=0;b.textContent='削除';b.classList.remove('armed')},3000);b.textContent='本当に削除？';b.classList.add('armed');return}
+  clearTimeout(armed);armed=0;b.textContent='削除';b.classList.remove('armed');
+  const i=db.lists.indexOf(st);db.lists.splice(i,1);
+  if(!db.lists.length)db.lists.push({id:nid(),name:'リスト1',unit:'ml',items:blank()});
+  st=db.lists[Math.max(0,i-1)];save();drawAll();toast('リストを削除しました');
+});
+
+loadShared();drawAll();
 }
 </script>
 <script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
