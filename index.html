@@ -60,6 +60,8 @@ h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 #add{background:var(--ink);color:var(--bg)}
 #sort{background:var(--panel)}
 #clr{flex:.6;background:transparent;border:1px solid var(--line)!important;color:var(--sub)}
+#share{width:100%;min-height:48px;margin-top:8px;border-radius:12px;border:0;background:var(--red);color:#fff;font-weight:700;cursor:pointer}
+#toast{min-height:1.4em;margin:8px 0 0;font-size:14px;color:var(--slate);text-align:center}
 .note{font-size:13px;color:var(--sub);margin-top:16px}
 </style>
 <section>
@@ -69,6 +71,8 @@ h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 <button id="sort" type="button">安い順に並べる</button>
 <button id="clr" type="button">クリア</button>
 </div>
+<button id="share" type="button">リストを共有</button>
+<p id="toast" role="status"></p>
 <p class="note" id="note"></p>
 </section>
 </main>
@@ -76,7 +80,7 @@ h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 {
 const UNITS=[{k:'ml',per:100,l:'ml'},{k:'g',per:100,l:'g'},{k:'個',per:1,l:'個'},{k:'wash',per:0,l:'洗剤'}];
 const KEY='unitprice.v1';
-let st={unit:'ml',items:[{c:1000,p:547,n:1},{c:1340,p:712,n:1},{c:1250,p:613,n:1},{c:700,p:327,n:1}]};
+let st={unit:'ml',items:[{c:'',p:'',n:1},{c:'',p:'',n:1}]};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))st=s}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -135,7 +139,31 @@ $('add').addEventListener('click',()=>{st.items.push({c:'',p:'',n:1});save();dra
 $('sort').addEventListener('click',()=>{st.items.sort((a,b)=>(up(a)??1e18)-(up(b)??1e18));save();drawList()});
 $('clr').addEventListener('click',()=>{st.items=[{c:'',p:'',n:1},{c:'',p:'',n:1}];save();drawList()});
 
-drawUnit();drawList();
+const toast=m=>{$('toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3000)};
+const enc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let s='';b.forEach(x=>s+=String.fromCharCode(x));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const dec=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s);return JSON.parse(new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0))))};
+function loadShared(){
+  const m=location.hash.match(/^#d=(.+)$/);if(!m)return;
+  try{
+    const o=dec(m[1]);
+    if(!o||!Array.isArray(o.i)||!UNITS.some(u=>u.k===o.u))throw 0;
+    st={unit:o.u,items:o.i.slice(0,50).map(a=>({c:String(a[0]??''),p:String(a[1]??''),n:String(a[2]??1),w:String(a[3]??'')}))};
+    if(!st.items.length)st.items.push({c:'',p:'',n:1});
+    save();toast('共有されたリストを読み込みました');
+  }catch(e){toast('共有リンクを読み込めませんでした')}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+$('share').addEventListener('click',async()=>{
+  const items=st.items.filter(it=>it.c!==''||it.p!=='');
+  if(!items.length){toast('共有する商品がありません');return}
+  const url=location.href.split('#')[0]+'#d='+enc({u:st.unit,i:items.map(it=>[it.c,it.p,it.n,it.w??''])});
+  try{
+    if(navigator.share){await navigator.share({title:'単価比較リスト',url});return}
+    await navigator.clipboard.writeText(url);toast('リンクをコピーしました');
+  }catch(e){if(e&&e.name!=='AbortError')toast('共有できませんでした')}
+});
+
+loadShared();drawUnit();drawList();
 }
 </script>
 <script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
