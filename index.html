@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>単価比較</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#e3120b">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="単価比較">
+<meta name="claude:search" content="容量と価格を入力すると100mlあたりの単価を計算して安い順に並べる、スマホ向けの単価比較ツール。スーパーでの買い物中に、どのサイズがお得かをすぐ判断できる。ml・g・個の単位と入数に対応し、最安の商品を赤で強調する。洗剤モードでは1回の使用量から1回あたりの値段と使える回数を出し、濃縮と超濃縮を比べられる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--sub:light-dark(#5b6770,#9fb0ba);--panel:light-dark(#e3ecf0,#1b2a32);--line:light-dark(#d3dde2,#2c3e48);--red:#e3120b;--slate:light-dark(#2e6f8e,#7fb8d3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 16px 48px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{border-top:6px solid var(--red);padding-top:12px;margin-bottom:16px}
+h1{font-size:34px;line-height:1.05;margin:0 0 6px}
+#best{font-size:17px;color:var(--sub);margin:0}
+#best b{color:var(--red)}
+.unit{display:flex;gap:6px;margin:14px 0 4px}
+.unit button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;cursor:pointer}
+.unit button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+</style>
+<header>
+<h1>どれが安い？</h1>
+<p id="best"></p>
+<div class="unit" id="unit"></div>
+</header>
+
+<style>
+#list{display:grid;gap:10px}
+.it{background:var(--panel);border-radius:14px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.7fr) 44px;gap:8px;align-items:end;border:2px solid transparent}
+.it.win{border-color:var(--red)}
+.it.w{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}
+.it label{display:grid;gap:2px;font-size:13px;color:var(--sub)}
+.it input{width:100%;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.del{min-height:44px;border:0;background:transparent;color:var(--sub);font-size:22px;cursor:pointer;border-radius:8px}
+.res{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+.bar{flex:1;height:10px;background:var(--bg);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--slate);border-radius:5px}
+.win .bar i{background:var(--red)}
+.pr{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.win .pr{color:var(--red)}
+.rk{font-size:13px;color:var(--sub);white-space:nowrap}
+.acts{display:flex;gap:8px;margin-top:12px}
+.acts button{flex:1;min-height:48px;border-radius:12px;border:0;cursor:pointer;font-weight:700}
+#add{background:var(--ink);color:var(--bg)}
+#sort{background:var(--panel)}
+#clr{flex:.6;background:transparent;border:1px solid var(--line)!important;color:var(--sub)}
+.note{font-size:13px;color:var(--sub);margin-top:16px}
+</style>
+<section>
+<div id="list"></div>
+<div class="acts">
+<button id="add" type="button">＋ 追加</button>
+<button id="sort" type="button">安い順に並べる</button>
+<button id="clr" type="button">クリア</button>
+</div>
+<p class="note" id="note"></p>
+</section>
+</main>
+<script>
+{
+const UNITS=[{k:'ml',per:100,l:'ml'},{k:'g',per:100,l:'g'},{k:'個',per:1,l:'個'},{k:'wash',per:0,l:'洗剤'}];
+const KEY='unitprice.v1';
+let st={unit:'ml',items:[{c:1000,p:547,n:1},{c:1340,p:712,n:1},{c:1250,p:613,n:1},{c:700,p:327,n:1}]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))st=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const $=id=>document.getElementById(id);
+const U=()=>UNITS.find(u=>u.k===st.unit)||UNITS[0];
+const W=()=>st.unit==='wash';
+const times=it=>{const c=+it.c,n=+it.n||1,w=+it.w;return c>0&&w>0?c*n/w:null};
+const up=it=>{const c=+it.c,p=+it.p,n=+it.n||1;if(!(c>0&&p>0))return null;if(W()){const t=times(it);return t?p/t:null}return p/(c*n)*U().per};
+const fmt=v=>v==null?'—':v.toLocaleString('ja-JP',{minimumFractionDigits:2,maximumFractionDigits:2})+'円';
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+function drawUnit(){
+  $('unit').innerHTML=UNITS.map(u=>`<button type="button" data-u="${u.k}" aria-pressed="${u.k===st.unit}">${u.l}</button>`).join('');
+}
+function drawList(){
+  const u=U();
+  const w=W(),ul=w?'ml/g':u.l;
+  $('list').innerHTML=st.items.map((it,i)=>{
+    const c=`<label>容量(${ul})<input inputmode="decimal" data-f="c" value="${esc(it.c??'')}" placeholder="${w?'850':'1000'}"></label>`;
+    const p=`<label>価格(円)<input inputmode="decimal" data-f="p" value="${esc(it.p??'')}" placeholder="500"></label>`;
+    const n=`<label>入数<input inputmode="numeric" data-f="n" value="${esc(it.n??1)}"></label>`;
+    const q=`<label>1回量(${ul})<input inputmode="decimal" data-f="w" value="${esc(it.w??'')}" placeholder="10"></label>`;
+    const d=`<button class="del" type="button" data-del="${i}" aria-label="削除">×</button>`;
+    return `<div class="it${w?' w':''}" data-i="${i}">${w?c+p+d+q+n:c+p+n+d}
+<div class="res"><span class="pr"></span><span class="bar"><i></i></span><span class="rk"></span></div>
+</div>`}).join('');
+  $('note').textContent=w?'1回量はボトルの「水30Lに◯ml」などの表記を入力。比べる洗剤は同じ水量の表記で揃えてください。濃縮・超濃縮でも1回あたりの値段で公平に比較できます。':'「入数」は同じものが何個入りか（例：6本パックなら6）。入力内容はこの端末に保存されます。';
+  update();
+}
+function update(){
+  const u=U();
+  const vals=st.items.map(up);
+  const ok=vals.filter(v=>v!=null);
+  const min=ok.length?Math.min(...ok):null,max=ok.length?Math.max(...ok):null;
+  const sorted=[...ok].sort((a,b)=>a-b);
+  document.querySelectorAll('.it').forEach((el,i)=>{
+    const v=vals[i];
+    el.classList.toggle('win',v!=null&&v===min&&ok.length>1);
+    el.querySelector('.pr').textContent=W()?'1回 '+fmt(v)+(times(st.items[i])?`（${Math.floor(times(st.items[i]))}回分）`:''):(u.per===100?'100'+u.l:'1'+u.l)+'あたり '+fmt(v);
+    el.querySelector('.bar i').style.width=v==null?'0%':(v/max*100)+'%';
+    el.querySelector('.rk').textContent=v==null?'':(sorted.indexOf(v)+1)+'位';
+  });
+  const bi=vals.indexOf(min);
+  if(ok.length<2){$('best').textContent='2つ以上入力すると比較できます';return}
+  const b=st.items[bi],second=sorted[1];
+  const diff=second!=null?((second-min)/second*100):0;
+  $('best').innerHTML='';
+  const t=document.createElement('b');
+  t.textContent=`${b.c}${W()?'':u.l}${(+b.n||1)>1?'×'+b.n:''}・${b.p}円`;
+  $('best').append(t,document.createTextNode(` が最安（2位より約${diff.toFixed(1)}%安い）`));
+}
+
+$('unit').addEventListener('click',e=>{const k=e.target.closest('[data-u]')?.dataset.u;if(!k)return;st.unit=k;save();drawUnit();drawList()});
+$('list').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;const i=+e.target.closest('.it').dataset.i;st.items[i][f]=e.target.value;save();update()});
+$('list').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(!d)return;st.items.splice(+d.dataset.del,1);if(!st.items.length)st.items.push({c:'',p:'',n:1});save();drawList()});
+$('add').addEventListener('click',()=>{st.items.push({c:'',p:'',n:1});save();drawList();const ins=document.querySelectorAll('.it input[data-f=c]');ins[ins.length-1].focus()});
+$('sort').addEventListener('click',()=>{st.items.sort((a,b)=>(up(a)??1e18)-(up(b)??1e18));save();drawList()});
+$('clr').addEventListener('click',()=>{st.items=[{c:'',p:'',n:1},{c:'',p:'',n:1}];save();drawList()});
+
+drawUnit();drawList();
+}
+</script>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+</body>
+</html>
