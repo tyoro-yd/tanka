@@ -142,7 +142,21 @@ $('clr').addEventListener('click',()=>{st.items=[{c:'',p:'',n:1},{c:'',p:'',n:1}
 const toast=m=>{$('toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3000)};
 const enc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let s='';b.forEach(x=>s+=String.fromCharCode(x));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const dec=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s);return JSON.parse(new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0))))};
+const UC={ml:'m',g:'g','個':'k',wash:'w'};
+const num=v=>String(v??'').replace(/[^0-9.]/g,'');
+const pack=()=>UC[st.unit]+st.items.filter(it=>num(it.c)||num(it.p)).map(it=>{
+  const a=[num(it.c),num(it.p)],n=num(it.n)||'1',w=W()?num(it.w):'';
+  if(w)a.push(n,w);else if(n!=='1')a.push(n);
+  return a.join('-')}).join('_');
 function loadShared(){
+  const s=location.hash.match(/^#([mgkw])([0-9.\-_]*)$/);
+  if(s){
+    const unit=Object.keys(UC).find(k=>UC[k]===s[1]);
+    const items=s[2].split('_').filter(Boolean).slice(0,50).map(t=>{const[c,p,n,w]=t.split('-');return{c:c||'',p:p||'',n:n||1,w:w||''}});
+    if(items.length){st={unit,items};save();toast('共有されたリストを読み込みました')}
+    try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+    return;
+  }
   const m=location.hash.match(/^#d=(.+)$/);if(!m)return;
   try{
     const o=dec(m[1]);
@@ -154,9 +168,9 @@ function loadShared(){
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
 }
 $('share').addEventListener('click',async()=>{
-  const items=st.items.filter(it=>it.c!==''||it.p!=='');
-  if(!items.length){toast('共有する商品がありません');return}
-  const url=location.href.split('#')[0]+'#d='+enc({u:st.unit,i:items.map(it=>[it.c,it.p,it.n,it.w??''])});
+  const code=pack();
+  if(code.length<2){toast('共有する商品がありません');return}
+  const url=location.href.split('#')[0]+'#'+code;
   try{
     if(navigator.share){await navigator.share({title:'単価比較リスト',url});return}
     await navigator.clipboard.writeText(url);toast('リンクをコピーしました');
