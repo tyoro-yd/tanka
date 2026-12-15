@@ -65,6 +65,13 @@ h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 .pr{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .win .pr{color:var(--red)}
 .rk{font-size:13px;color:var(--sub);white-space:nowrap}
+.it .nm{grid-column:1/-1}
+.it .nm input{font-weight:700}
+.tag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:11px;color:#fff;white-space:nowrap}
+.tag:empty{display:none}
+.it[data-k=u]{box-shadow:inset 7px 0 0 #1d6fd0}.it[data-k=u] .tag{background:#1d6fd0}
+.it[data-k=c]{box-shadow:inset 7px 0 0 #d97a00}.it[data-k=c] .tag{background:#d97a00}
+.it[data-k=s]{box-shadow:inset 7px 0 0 #7b8790}.it[data-k=s] .tag{background:#7b8790}
 .acts{display:flex;gap:8px;margin-top:12px}
 .acts button{flex:1;min-height:48px;border-radius:12px;border:0;cursor:pointer;font-weight:700}
 #add{background:var(--ink);color:var(--bg)}
@@ -128,12 +135,14 @@ function drawList(){
     const n=`<label>入数<input inputmode="numeric" data-f="n" value="${esc(it.n??1)}"></label>`;
     const q=`<label>1回量(${ul})<input inputmode="decimal" data-f="w" value="${esc(it.w??'')}" placeholder="10"></label>`;
     const d=`<button class="del" type="button" data-del="${i}" aria-label="削除">×</button>`;
-    return `<div class="it${w?' w':''}" data-i="${i}">${w?c+p+d+q+n:c+p+n+d}
-<div class="res"><span class="pr"></span><span class="bar"><i></i></span><span class="rk"></span></div>
+    const nm=`<label class="nm">商品名<input data-f="nm" value="${esc(it.nm??'')}" placeholder="任意（例：いつもの詰め替え）" maxlength="30"></label>`;
+    return `<div class="it${w?' w':''}" data-i="${i}">${nm}${w?c+p+d+q+n:c+p+n+d}
+<div class="res"><span class="tag"></span><span class="pr"></span><span class="bar"><i></i></span><span class="rk"></span></div>
 </div>`}).join('');
-  $('note').textContent=w?'1回量はボトルの「水30Lに◯ml」などの表記を入力。比べる洗剤は同じ水量の表記で揃えてください。濃縮・超濃縮でも1回あたりの値段で公平に比較できます。':'「入数」は同じものが何個入りか（例：6本パックなら6）。入力内容はこの端末に保存されます。';
+  $('note').textContent=w?'1回量は「水30Lあたり」の表記で入力してください。目安：10ml前後＝超濃縮（青）、30ml前後＝濃縮（オレンジ）、それより多い＝標準（グレー）。濃さが違っても1回あたりの値段で公平に比べられます。':'「入数」は同じものが何個入りか（例：6本パックなら6）。入力内容はこの端末に保存されます。';
   update();
 }
+const kind=it=>{if(!W())return null;const w=+it.w;if(!(w>0))return null;return w<=20?{k:'u',l:'超濃縮'}:w<=40?{k:'c',l:'濃縮'}:{k:'s',l:'標準'}};
 function update(){
   const u=U();
   const vals=st.items.map(up);
@@ -143,6 +152,7 @@ function update(){
   document.querySelectorAll('.it').forEach((el,i)=>{
     const v=vals[i];
     el.classList.toggle('win',v!=null&&v===min&&ok.length>1);
+    const k=kind(st.items[i]);el.dataset.k=k?k.k:'';el.querySelector('.tag').textContent=k?k.l:'';
     el.querySelector('.pr').textContent=W()?'1回 '+fmt(v)+(times(st.items[i])?`（${Math.floor(times(st.items[i]))}回分）`:''):(u.per===100?'100'+u.l:'1'+u.l)+'あたり '+fmt(v);
     el.querySelector('.bar i').style.width=v==null?'0%':(v/max*100)+'%';
     el.querySelector('.rk').textContent=v==null?'':(sorted.indexOf(v)+1)+'位';
@@ -153,7 +163,8 @@ function update(){
   const diff=second!=null?((second-min)/second*100):0;
   $('best').innerHTML='';
   const t=document.createElement('b');
-  t.textContent=`${b.c}${W()?'':u.l}${(+b.n||1)>1?'×'+b.n:''}・${b.p}円`;
+  const spec=`${b.c}${W()?'':u.l}${(+b.n||1)>1?'×'+b.n:''}・${b.p}円`;
+  t.textContent=b.nm&&b.nm.trim()?`${b.nm.trim()}（${spec}）`:spec;
   $('best').append(t,document.createTextNode(` が最安（2位より約${diff.toFixed(1)}%安い）`));
 }
 
@@ -173,12 +184,13 @@ const num=v=>String(v??'').replace(/[^0-9.]/g,'');
 const pack=()=>UC[st.unit]+st.items.filter(it=>num(it.c)||num(it.p)).map(it=>{
   const a=[num(it.c),num(it.p)],n=num(it.n)||'1',w=W()?num(it.w):'';
   if(w)a.push(n,w);else if(n!=='1')a.push(n);
-  return a.join('-')}).join('_');
+  const nm=String(it.nm||'').trim().slice(0,30);
+  return a.join('-')+(nm?'~'+encodeURIComponent(nm).replace(/[-_.!~*'()]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()):'')}).join('_');
 function loadShared(){
-  const s=location.hash.match(/^#([mgkw])([0-9.\-_]*)$/);
+  const s=location.hash.match(/^#([mgkw])([0-9A-Za-z.\-_~%]*)$/);
   if(s){
     const unit=Object.keys(UC).find(k=>UC[k]===s[1]);
-    const items=s[2].split('_').filter(Boolean).slice(0,50).map(t=>{const[c,p,n,w]=t.split('-');return{c:c||'',p:p||'',n:n||1,w:w||''}});
+    const items=s[2].split('_').filter(Boolean).slice(0,50).map(t=>{const[f,e]=t.split('~');const[c,p,n,w]=f.split('-').map(num);let nm='';try{nm=e?decodeURIComponent(e).slice(0,30):''}catch(x){}return{c:c||'',p:p||'',n:n||1,w:w||'',nm}});
     if(items.length){addList(sharedName(),unit,items);toast('共有されたリストを追加しました')}
     try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
     return;
