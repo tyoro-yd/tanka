@@ -179,18 +179,20 @@ const toast=m=>{$('toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeou
 const enc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let s='';b.forEach(x=>s+=String.fromCharCode(x));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const dec=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s);return JSON.parse(new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0))))};
 const sharedName=()=>{const d=new Date();return `共有 ${d.getMonth()+1}/${d.getDate()}`};
+const n16=s=>{let b='';for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);b+=String.fromCharCode(c>>8,c&255)}return btoa(b).replace(/\+/g,'-').replace(/\//g,'.').replace(/=+$/,'')};
+const d16=e=>{const b=atob(e.replace(/-/g,'+').replace(/\./g,'/'));let s='';for(let i=0;i+1<b.length;i+=2)s+=String.fromCharCode(b.charCodeAt(i)<<8|b.charCodeAt(i+1));return s};
 const UC={ml:'m',g:'g','個':'k',wash:'w'};
 const num=v=>String(v??'').replace(/[^0-9.]/g,'');
 const pack=()=>UC[st.unit]+st.items.filter(it=>num(it.c)||num(it.p)).map(it=>{
   const a=[num(it.c),num(it.p)],n=num(it.n)||'1',w=W()?num(it.w):'';
   if(w)a.push(n,w);else if(n!=='1')a.push(n);
   const nm=String(it.nm||'').trim().slice(0,30);
-  return a.join('-')+(nm?'~'+encodeURIComponent(nm).replace(/[-_.!~*'()]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()):'')}).join('_');
+  return a.join('-')+(nm?'~'+n16(nm):'')}).join('_');
 function loadShared(){
   const s=location.hash.match(/^#([mgkw])([0-9A-Za-z.\-_~%]*)$/);
   if(s){
     const unit=Object.keys(UC).find(k=>UC[k]===s[1]);
-    const items=s[2].split('_').filter(Boolean).slice(0,50).map(t=>{const[f,e]=t.split('~');const[c,p,n,w]=f.split('-').map(num);let nm='';try{nm=e?decodeURIComponent(e).slice(0,30):''}catch(x){}return{c:c||'',p:p||'',n:n||1,w:w||'',nm}});
+    const items=s[2].split('_').filter(Boolean).slice(0,50).map(t=>{const x=t.indexOf('~'),f=x<0?t:t.slice(0,x),e=x<0?'':t.slice(x+1);const[c,p,n,w]=f.split('-').map(num);let nm='';try{nm=e?(e.includes('%')?decodeURIComponent(e):d16(e)).slice(0,30):''}catch(z){}return{c:c||'',p:p||'',n:n||1,w:w||'',nm}});
     if(items.length){addList(sharedName(),unit,items);toast('共有されたリストを追加しました')}
     try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
     return;
