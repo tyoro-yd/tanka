@@ -30,8 +30,8 @@ header{border-top:6px solid var(--red);padding-top:12px;margin-bottom:16px}
 h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 #best{font-size:17px;color:var(--sub);margin:0}
 #best b{color:var(--red)}
-.unit{display:flex;gap:6px;margin:14px 0 4px}
-.unit button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;cursor:pointer}
+.unit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0 4px}
+.unit button{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;cursor:pointer}
 .unit button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
 #tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin-top:12px}
 #tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);cursor:pointer;white-space:nowrap}
@@ -96,7 +96,7 @@ h1{font-size:34px;line-height:1.05;margin:0 0 6px}
 </main>
 <script>
 {
-const UNITS=[{k:'ml',per:100,l:'ml'},{k:'g',per:100,l:'g'},{k:'個',per:1,l:'個'},{k:'wash',per:0,l:'洗剤'}];
+const UNITS=[{k:'ml',per:100,l:'ml'},{k:'g',per:100,l:'g'},{k:'個',per:1,l:'個'},{k:'wash',per:0,l:'洗剤'},{k:'tp',per:1,l:'m',b:'トイレ紙',cl:'長さ(m)',nl:'ロール数',cp:'27',np:'12'},{k:'ts',per:100,l:'組',b:'ティッシュ',cl:'組数',nl:'箱数',cp:'150',np:'5'}];
 const KEY='unitprice.v2',OLD='unitprice.v1';
 const blank=()=>[{c:'',p:'',n:1},{c:'',p:'',n:1}];
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -125,15 +125,15 @@ function drawTabs(){
 }
 const drawAll=()=>{drawTabs();drawUnit();drawList()};
 function drawUnit(){
-  $('unit').innerHTML=UNITS.map(u=>`<button type="button" data-u="${u.k}" aria-pressed="${u.k===st.unit}">${u.l}</button>`).join('');
+  $('unit').innerHTML=UNITS.map(u=>`<button type="button" data-u="${u.k}" aria-pressed="${u.k===st.unit}">${u.b||u.l}</button>`).join('');
 }
 function drawList(){
   const u=U();
   const w=W(),ul=w?'ml/g':u.l;
   $('list').innerHTML=st.items.map((it,i)=>{
-    const c=`<label>容量(${ul})<input inputmode="decimal" data-f="c" value="${esc(it.c??'')}" placeholder="${w?'850':'1000'}"></label>`;
+    const c=`<label>${u.cl||'容量('+ul+')'}<input inputmode="decimal" data-f="c" value="${esc(it.c??'')}" placeholder="${u.cp||(w?'850':'1000')}"></label>`;
     const p=`<label>価格(円)<input inputmode="decimal" data-f="p" value="${esc(it.p??'')}" placeholder="500"></label>`;
-    const n=`<label>入数<input inputmode="numeric" data-f="n" value="${esc(it.n??1)}"></label>`;
+    const n=`<label>${u.nl||'入数'}<input inputmode="numeric" data-f="n" value="${esc(it.n??1)}" placeholder="${u.np||'1'}"></label>`;
     const sel=wsel(it);
     const q=`<label>1回量（水30L）<select data-f="ws">${[['','選択'],['10','10ml 超濃縮'],['30','30ml 濃縮'],['o','その他']].map(([v,l])=>`<option value="${v}"${v===sel?' selected':''}>${l}</option>`).join('')}</select></label>`;
     const o=(sel==='o'?`<label class="ot">その他の1回量(ml/g)<input inputmode="decimal" data-f="w" value="${esc(it.w??'')}" placeholder="20"></label>`:'');
@@ -142,7 +142,7 @@ function drawList(){
     return `<div class="it${w?' w':''}" data-i="${i}">${nm}${w?c+p+d+q+n+o:c+p+n+d}
 <div class="res"><span class="tag"></span><span class="pr"></span><span class="bar"><i></i></span><span class="rk"></span></div>
 </div>`}).join('');
-  $('note').textContent=w?'1回量はボトルの「水30Lあたり」の量から選んでください。10ml＝超濃縮（青）、30ml＝濃縮（オレンジ）、それ以外は「その他」（グレー）で数値を入力。濃さが違っても1回あたりの値段で公平に比べられます。':'「入数」は同じものが何個入りか（例：6本パックなら6）。入力内容はこの端末に保存されます。';
+  $('note').textContent=st.unit==='tp'?'パッケージの「◯m×12ロール」を入力。倍巻きも長さで公平に比べられます。シングルとダブルは別々に比べてください（ダブルは2枚重ねなので、同じ長さでも使う量が多くなります）。':st.unit==='ts'?'箱の「◯組（◯枚）」の組数を入力（2枚で1組）。5箱パックなら箱数を5に。':w?'1回量はボトルの「水30Lあたり」の量から選んでください。10ml＝超濃縮（青）、30ml＝濃縮（オレンジ）、それ以外は「その他」（グレー）で数値を入力。濃さが違っても1回あたりの値段で公平に比べられます。':'「入数」は同じものが何個入りか（例：6本パックなら6）。入力内容はこの端末に保存されます。';
   update();
 }
 function wsel(it){if(it.wo)return 'o';const w=+it.w;return w===10?'10':w===30?'30':it.w?'o':''}
@@ -190,7 +190,7 @@ const dec=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s);return JSO
 const sharedName=()=>{const d=new Date();return `共有 ${d.getMonth()+1}/${d.getDate()}`};
 const n16=s=>{let b='';for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);b+=String.fromCharCode(c>>8,c&255)}return btoa(b).replace(/\+/g,'-').replace(/\//g,'.').replace(/=+$/,'')};
 const d16=e=>{const b=atob(e.replace(/-/g,'+').replace(/\./g,'/'));let s='';for(let i=0;i+1<b.length;i+=2)s+=String.fromCharCode(b.charCodeAt(i)<<8|b.charCodeAt(i+1));return s};
-const UC={ml:'m',g:'g','個':'k',wash:'w'};
+const UC={ml:'m',g:'g','個':'k',wash:'w',tp:'t',ts:'s'};
 const num=v=>String(v??'').replace(/[^0-9.]/g,'');
 const pack=()=>UC[st.unit]+st.items.filter(it=>num(it.c)||num(it.p)).map(it=>{
   const a=[num(it.c),num(it.p)],n=num(it.n)||'1',w=W()?num(it.w):'';
@@ -198,7 +198,7 @@ const pack=()=>UC[st.unit]+st.items.filter(it=>num(it.c)||num(it.p)).map(it=>{
   const nm=String(it.nm||'').trim().slice(0,30);
   return a.join('-')+(nm?'~'+n16(nm):'')}).join('_');
 function loadShared(){
-  const s=location.hash.match(/^#([mgkw])([0-9A-Za-z.\-_~%]*)$/);
+  const s=location.hash.match(/^#([mgkwts])([0-9A-Za-z.\-_~%]*)$/);
   if(s){
     const unit=Object.keys(UC).find(k=>UC[k]===s[1]);
     const items=s[2].split('_').filter(Boolean).slice(0,50).map(t=>{const x=t.indexOf('~'),f=x<0?t:t.slice(0,x),e=x<0?'':t.slice(x+1);const[c,p,n,w]=f.split('-').map(num);let nm='';try{nm=e?(e.includes('%')?decodeURIComponent(e):d16(e)).slice(0,30):''}catch(z){}return{c:c||'',p:p||'',n:n||1,w:w||'',nm}});
